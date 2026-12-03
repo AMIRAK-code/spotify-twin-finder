@@ -1,32 +1,42 @@
-# React + TypeScript + Vite
+# Audio Twin Finder
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Spotify tells you your "audio twin" is close to some city, with an age, star sign,
+listening time and join date — but not who they are. This site lets both twins find
+each other. No sign-up.
 
-Currently, two official plugins are available:
+## How it works
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. **Twin card** – upload the "Your audio twin is close to…" screenshot. The text is
+   read **in your browser** with Tesseract.js (images are never uploaded). The card
+   layout is fixed, so the reader uses label anchors (`close to`, `Age`, `Usually
+   listens`) and falls back to the card's fixed regions. You can also type everything in.
+2. **Top 2 artists** – upload the artists card (names are picked by text size) or type them.
+3. **About you** – the same fields, about yourself.
+4. **Check** – every value is editable before saving.
+5. **Contact** – optional social handle and/or email.
+6. **Matches** – you get a private link to check back later or remove your entry.
 
-## React Compiler
+## Privacy model
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- The `twin_entries` table has RLS on and **no policies**: the browser can't read it.
+- The site only calls `security definer` functions (`supabase/migrations/001_init.sql`):
+  - `submit_twin_entry` stores an entry and returns a secret.
+  - `find_twin_matches(secret)` returns contact details only for entries that fit as
+    twins: same star sign, age ±1, same join year, and a score ≥ 7/11 on city,
+    country, age, sign, listening time and join month.
+  - `delete_my_twin_entry(secret)` removes it.
 
-## Expanding the Oxlint configuration
+## Develop
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+cp .env.example .env.local   # fill in your Supabase URL + anon key
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Deploy
+
+GitHub Actions builds and publishes to GitHub Pages on every push to `main`.
+Set repository variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
+
+Not affiliated with Spotify.
