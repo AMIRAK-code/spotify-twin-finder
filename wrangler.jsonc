@@ -1,0 +1,8 @@
+{
+  // Cloudflare Workers static assets: serves the built site from ./dist
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "spotify-twin-finder",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" },
+  "routes": [{ "pattern": "spotifytwin.amir.party", "custom_domain": true }]
+}

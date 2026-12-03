@@ -36,7 +36,12 @@ npm run dev
 
 ## Deploy
 
-GitHub Actions builds and publishes to GitHub Pages on every push to `main`.
-Set repository variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
+Live at **https://spotifytwin.amir.party** (Cloudflare) and
+https://amirak-code.github.io/spotify-twin-finder/ (GitHub Pages).
+
+- **GitHub Pages**: GitHub Actions builds and publishes on every push to `main`
+  (repository variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`).
+- **Cloudflare**: `npm run build && npx wrangler deploy` (Workers static assets,
+  custom domain set in `wrangler.jsonc`; needs `.env.local` for the build).
 
 Not affiliated with Spotify.
