@@ -156,5 +156,5 @@ export async function scanArtistsCard(file: Blob, onProgress?: (p: number) => vo
   const c = prepare(img)
   const lines = await readLines(c, c.width / img.naturalWidth)
   progressCb = null
-  return { ...parseArtistsCard(lines), rawText: lines.map((l) => l.text).join('\n') }
+  return { ...parseArtistsCard(lines, img.naturalHeight), rawText: lines.map((l) => l.text).join('\n') }
 }

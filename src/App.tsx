@@ -263,10 +263,10 @@ function Wizard() {
       {step === 1 && (
         <section className="card">
           <h2>Top 2 artists</h2>
-          <p className="lead">Upload the artists card from your twin story, or type the two artists in.</p>
+          <p className="lead">Upload the “How you’re connected” card from your twin story (the one that says “you two hop from … to …”), or type the two artists in.</p>
           <UploadBox
             label="Artists screenshot"
-            hint="The card that shows the top artists."
+            hint="We pick out the two artists named in the sentence."
             preview={artistImg}
             busy={busy === 'artists'}
             progress={progress}

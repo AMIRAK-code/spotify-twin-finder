@@ -153,29 +153,101 @@ export function parseTwinCard(lines: OcrLine[], imgH: number): Profile {
   Object.assign(p, splitLocation(locLines))
 
   // ---- values that sit under their labels
-  const ageIdx = L.findIndex((l) => /\bage\b/i.test(l.text) || /star ?sign/i.test(l.text))
-  const usuallyIdx = L.findIndex((l) => /usually|listens|joined/i.test(l.text))
+  // Labels may come out as one line ("Age Star sign") or two ("Age" /
+  // "Star sign"), in either order, so take every non-label line between
+  // the first label of a row and the first label of the next row.
+  const isAgeLabel = (t: string) => /\bage\b/i.test(t) || /star ?sign/i.test(t)
+  const isListenLabel = (t: string) => /usually|listens|joined/i.test(t)
+  const ageIdx = L.findIndex((l) => isAgeLabel(l.text))
+  const usuallyIdx = L.findIndex((l, i) => i > ageIdx && isListenLabel(l.text))
 
-  const valueText = (labelIdx: number) =>
-    labelIdx >= 0 ? L.slice(labelIdx + 1, labelIdx + 3).map((l) => l.text).join(' ') : ''
+  const between = (from: number, to: number) =>
+    from < 0
+      ? ''
+      : L.slice(from + 1, to > from ? to : from + 5)
+          .filter((l) => !isAgeLabel(l.text) && !isListenLabel(l.text) && !/share|story/i.test(l.text))
+          .map((l) => l.text)
+          .join(' ')
 
-  p.age = findAge(valueText(ageIdx)) || findAge(L.filter((l) => !/\d{1,2}:\d{2}/.test(l.text) && !/20\d\d/.test(l.text)).map((l) => l.text).join(' '))
-  p.sign = findSign(valueText(ageIdx)) || findSign(all)
-  p.listens = findListens(valueText(usuallyIdx).replace(/usually|listens/gi, '')) || findListens(all.replace(/usually listens/gi, ''))
-  p.joined = findJoined(valueText(usuallyIdx)) || findJoined(all)
+  const ageRow = between(ageIdx, usuallyIdx)
+  const listenRow = between(usuallyIdx, -1)
+  // Never fall back to the status bar (clock, "5G", battery): only the
+  // middle of the card holds values.
+  const middle = L.filter((l) => {
+    const cy = (l.y0 + l.y1) / 2 / imgH
+    return cy > 0.3 && cy < 0.75 && !/\d{1,2}:\d{2}/.test(l.text) && !/20\d\d/.test(l.text)
+  })
+    .map((l) => l.text)
+    .join(' ')
+
+  p.age = findAge(ageRow) || findAge(middle)
+  p.sign = findSign(ageRow) || findSign(all)
+  p.listens = findListens(listenRow.replace(/usually|listens/gi, '')) || findListens(all.replace(/usually listens/gi, ''))
+  p.joined = findJoined(listenRow) || findJoined(all)
   return p
+}
+
+/** Trim OCR junk around a name pulled out of a sentence. */
+const nameOf = (s: string) =>
+  clean(s)
+    .replace(/^(the|and)\s+/i, '')
+    .replace(/[.,;:!?]+$/, '')
+    .trim()
+
+const okName = (s: string) => s.length >= 2 && s.length <= 60 && /[a-z0-9]/i.test(s) && s.split(' ').length <= 6
+
+/**
+ * Artist names inside the "How you're connected" sentence, e.g.
+ * "You two hop from EsDeeKid to Young Navid Babe without missing a beat …
+ *  you each played Rottweiler by EsDeeKid more than 14 times."
+ */
+export function artistsFromSentence(text: string): { pair: string[]; others: string[] } {
+  const t = clean(text.replace(/\n/g, ' '))
+  const pairPatterns = [
+    /\bfrom\s+(.+?)\s+to\s+(.+?)(?=\s+(?:without|and|with|in|while|like|—|-)\b|[.,;!]|$)/i,
+    /\bbetween\s+(.+?)\s+and\s+(.+?)(?=\s+(?:without|with|in|while|like)\b|[.,;!]|$)/i,
+    /\b(?:love|loves|loving|share|sharing|played|play)\s+(.+?)\s+and\s+(.+?)(?=\s+(?:without|with|in|while|like|more)\b|[.,;!]|$)/i,
+  ]
+  let pair: string[] = []
+  for (const re of pairPatterns) {
+    const m = t.match(re)
+    if (m) {
+      const a = nameOf(m[1])
+      const b = nameOf(m[2])
+      if (okName(a) && okName(b)) {
+        pair = [a, b]
+        break
+      }
+    }
+  }
+  // "<song> by <artist>"
+  const others = [...t.matchAll(/\bby\s+(.+?)(?=\s+(?:more|over|than|at|on|in|and|with)\b|[.,;!]|$)/gi)]
+    .map((m) => nameOf(m[1]))
+    .filter(okName)
+  return { pair, others }
 }
 
 const ARTIST_NOISE =
   /\b(share|story|next|spotify|twin|top|artists?|your|you|both|listen|listened|minutes|plays|streams|wrapped|close to)\b|^\d{1,2}:\d{2}|^#?\d+$/i
 
 /**
- * Parse the top-artists card. Artist names are the biggest text on that
- * card, so we keep non-label lines and rank them by text height.
- * Returns the best two plus all candidates (so the user can pick).
+ * Parse the artists card ("How you're connected"). The names sit inside a
+ * sentence, so read that first; if no sentence matches, fall back to the
+ * biggest non-label text. Returns the best two plus candidates to pick from.
  */
-export function parseArtistsCard(lines: OcrLine[]): { artists: [string, string]; candidates: string[] } {
-  const L = lines
+export function parseArtistsCard(
+  lines: OcrLine[],
+  imgH = Infinity,
+): { artists: [string, string]; candidates: string[] } {
+  // skip the status bar / now-playing strip at the very top
+  const body = lines.filter((l) => l.y0 > imgH * 0.13)
+  const s = artistsFromSentence(body.map((l) => l.text).join(' '))
+  if (s.pair.length === 2) {
+    const candidates = [...new Set([...s.pair, ...s.others])]
+    return { artists: [s.pair[0], s.pair[1]], candidates }
+  }
+
+  const L = body
     .map((l) => ({
       ...l,
       text: clean(l.text)
